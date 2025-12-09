@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>刮刮樂折扣遊戲</title>
+    <style>
+        /* 使用自訂 CSS 讓遊戲更具視覺吸引力 */
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #0d1117; /* 深色背景 */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #e6e6e6;
+        }
+
+        .game-container {
+            background: linear-gradient(145deg, #1f2733, #151a21);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 5px rgba(255, 255, 255, 0.1);
+            text-align: center;
+            max-width: 90%;
+            width: 500px; /* 稍微加寬以容納三張卡片 */
+            box-sizing: border-box;
+        }
+
+        h1 {
+            color: #4CAF50; /* 綠色標題 */
+            margin-bottom: 20px;
+            font-size: 1.8rem;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.7);
+        }
+
+        /* 選擇卡片區域的樣式 */
+        #choiceScreen {
+            display: flex;
+            justify-content: space-around;
+            gap: 15px;
+            margin-bottom: 20px;
+            margin-top: 20px;
+        }
+
+        .choice-card {
+            flex-grow: 1;
+            padding: 20px 10px;
+            background-color: #00796B; /* 青綠色卡片 */
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            color: #ffffff;
+            font-weight: bold;
+            box-shadow: 0 4px #004D40;
+            user-select: none;
+            text-align: center;
+            font-size: 1.1rem;
+        }
+
+        .choice-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 7px #004D40;
+        }
+
+        .choice-card:active {
+            transform: translateY(0);
+            box-shadow: 0 4px #004D40;
+        }
+
+        .choice-card span {
+            display: block;
+            font-size: 2.5rem;
+            margin-bottom: 5px;
+        }
+
+        #scratchArea {
+            /* 預設隱藏，直到選擇卡片 */
+            display: none; 
+            margin: 20px auto;
+        }
+
+        #scratchCardCanvas {
+            border: 5px solid #4CAF50;
+            border-radius: 15px;
+            cursor: pointer;
+            touch-action: none; 
+            background-color: #ffffff; 
+            display: block;
+            /* 讓 Canvas 寬度響應式 */
+            width: 100%;
+            height: 150px; /* 稍微調低高度以適應新設計 */
+        }
+
+        .info-text {
+            margin-top: 15px;
+            font-size: 1rem;
+            color: #90a4ae;
+        }
+
+        .result-box {
+            min-height: 50px;
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 10px;
+            background-color: #2e3a4b;
+            color: #ffffff;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        button {
+            background-color: #FFC107; /* 亮黃色按鈕 */
+            color: #1f2733;
+            border: none;
+            padding: 10px 20px;
+            margin-top: 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: bold;
+            transition: background-color 0.3s, transform 0.1s;
+            box-shadow: 0 4px #e0a800;
+        }
+
+        button:hover {
+            background-color: #ffca28;
+        }
+
+        button:active {
+            background-color: #e0a800;
+            box-shadow: 0 2px #c79100;
+            transform: translateY(2px);
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1>幸運折扣刮刮樂！</h1>
+
+    <!-- 步驟 1: 選擇卡片 -->
+    <div id="choiceScreen">
+        <div class="choice-card" onclick="selectCard(0)">
+            <span>1</span>
+            選擇這張
+        </div>
+        <div class="choice-card" onclick="selectCard(1)">
+            <span>2</span>
+            選擇這張
+        </div>
+        <div class="choice-card" onclick="selectCard(2)">
+            <span>3</span>
+            選擇這張
+        </div>
+    </div>
+
+    <!-- 步驟 2: 刮刮樂區域 (一開始隱藏) -->
+    <div id="scratchArea">
+        <canvas id="scratchCardCanvas"></canvas>
+    </div>
+
+    <div id="resultMessage" class="result-box">
+        請從上方三張卡片中選擇一張！
+    </div>
+
+    <button onclick="resetGame()">
+        重新選擇 / 重新開始
+    </button>
+
+    <p class="info-text" id="infoText">
+        您尚未選擇卡片。
+    </p>
+</div>
+
+<script>
+    // 全域變數
+    const canvas = document.getElementById('scratchCardCanvas');
+    const ctx = canvas.getContext('2d');
+    const resultMessageElement = document.getElementById('resultMessage');
+    const choiceScreenElement = document.getElementById('choiceScreen');
+    const scratchAreaElement = document.getElementById('scratchArea');
+    const infoTextElement = document.getElementById('infoText');
+
+    let isScratching = false;
+    let availablePrizes = []; // 儲存三張卡片的獎勵
+    let currentPrize = null;  // 儲存被選中的卡片獎勵
+    let isRevealed = false;
+
+    // 定義可能的折扣獎勵
+    const PRIZES = [
+        { text: "🎉 五折 (50% 折扣)！", discount: 50 },
+        { text: "✨ 七折 (30% 折扣)！", discount: 30 },
+        { text: "🎁 九折 (10% 折扣)！", discount: 10 },
+        { text: "🍀 再接再厲！下次試試。", discount: 0 }
+    ];
+
+    /**
+     * 選擇一個隨機獎勵 (調整機率)
+     */
+    function selectPrize() {
+        // 機率權重：五折:1, 七折:2, 九折:3, 再接再厲:4
+        const weights = [1, 2, 3, 4]; 
+        const totalWeight = weights.reduce((a, b) => a + b, 0);
+        let random = Math.random() * totalWeight;
+
+        for (let i = 0; i < PRIZES.length; i++) {
+            if (random < weights[i]) {
+                return PRIZES[i];
+            }
+            random -= weights[i];
+        }
+        return PRIZES[PRIZES.length - 1];
+    }
+
+    /**
+     * 初始化遊戲，準備三張卡片供選擇
+     */
+    function startNewGame() {
+        // 1. 準備三張不重複的獎勵 (雖然可以重複，但為了讓選擇更有趣，盡量不重複)
+        // 這裡允許重複，以簡化邏輯
+        availablePrizes = [selectPrize(), selectPrize(), selectPrize()];
+        currentPrize = null;
+        isRevealed = false;
+        
+        // 2. 顯示選擇畫面，隱藏刮卡區
+        choiceScreenElement.style.display = 'flex';
+        scratchAreaElement.style.display = 'none';
+        
+        resultMessageElement.textContent = "請從上方三張卡片中選擇一張！";
+        infoTextElement.textContent = "您尚未選擇卡片。";
+        
+        // 3. 移除事件監聽器，防止在選擇畫面時刮卡
+        removeEventListeners(); 
+    }
+    
+    /**
+     * 玩家選擇卡片 (Step 2)
+     * @param {number} index - 選擇的卡片索引 (0, 1, 2)
+     */
+    function selectCard(index) {
+        if (isRevealed) return; // 遊戲已結束
+
+        currentPrize = availablePrizes[index];
+
+        // 隱藏選擇畫面，顯示刮卡區
+        choiceScreenElement.style.display = 'none';
+        scratchAreaElement.style.display = 'block';
+        infoTextElement.textContent = "請使用滑鼠或手指刮除卡片塗層。";
+        resultMessageElement.textContent = "請開始刮開卡片！";
+
+        // 繪製刮刮層
+        initializeCanvas(currentPrize.text);
+    }
+
+    /**
+     * 繪製刮刮層的實際邏輯
+     * @param {string} text - 底層要顯示的文字
+     */
+    function initializeCanvas(text) {
+        // 確保 Canvas 尺寸與其顯示尺寸匹配，以避免拉伸
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        
+        // 1. 繪製底層獎勵文字
+        drawPrizeText(text);
+        
+        // 2. 繪製頂層刮刮塗層
+        drawScratchLayer();
+        
+        // 3. 綁定事件監聽器
+        addEventListeners();
+    }
+
+    /**
+     * 繪製底層的獎勵文字
+     * @param {string} text - 要顯示的文字
+     */
+    function drawPrizeText(text) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#000000'; 
+        ctx.font = 'bold 30px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    }
+
+    /**
+     * 繪製頂層的刮刮塗層
+     */
+    function drawScratchLayer() {
+        ctx.fillStyle = '#9c9c9c'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillText("刮 我！", canvas.width / 2, canvas.height / 2);
+    }
+
+    /**
+     * 根據滑鼠/觸控位置清除塗層
+     */
+    function scratch(x, y) {
+        const rect = canvas.getBoundingClientRect();
+        const canvasX = x - rect.left;
+        const canvasY = y - rect.top;
+
+        ctx.globalCompositeOperation = 'destination-out';
+        
+        ctx.beginPath();
+        ctx.arc(canvasX, canvasY, 20, 0, 2 * Math.PI); 
+        ctx.fillStyle = 'rgba(0, 0, 0, 1)'; 
+        ctx.fill();
+
+        ctx.globalCompositeOperation = 'source-over';
+    }
+
+    /**
+     * 檢查刮除進度，如果達到閾值則完全揭示結果
+     */
+    function checkReveal() {
+        if (isRevealed || !currentPrize) return;
+
+        const totalPixels = canvas.width * canvas.height;
+        let visiblePixels = 0;
+        
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        
+        for (let i = 3; i < imageData.data.length; i += 4) {
+            if (imageData.data[i] === 0) {
+                visiblePixels++;
+            }
+        }
+        
+        // 如果超過 50% 的區域被刮開，則自動完全揭示
+        if (visiblePixels / totalPixels > 0.5) {
+            revealResult();
+        }
+    }
+
+    /**
+     * 完全揭示結果 (Step 3)
+     */
+    function revealResult() {
+        if (isRevealed) return;
+
+        // 重新繪製底層文字，確保完全顯示
+        drawPrizeText(currentPrize.text);
+        
+        resultMessageElement.textContent = "恭喜您刮中了：" + currentPrize.text;
+        resultMessageElement.style.backgroundColor = currentPrize.discount > 0 ? '#4CAF50' : '#FF9800'; 
+        infoTextElement.textContent = "點擊「重新開始」按鈕來進行下一輪遊戲。";
+        
+        isRevealed = true;
+        // 移除所有事件監聽器以防止進一步刮擦
+        removeEventListeners();
+    }
+
+    // --- 事件處理函數 ---
+
+    function startScratching(event) {
+        if (!currentPrize || isRevealed) return;
+        isScratching = true;
+        event.preventDefault(); 
+        const clientX = event.clientX || event.touches[0].clientX;
+        const clientY = event.clientY || event.touches[0].clientY;
+        scratch(clientX, clientY);
+    }
+
+    function scratching(event) {
+        if (!isScratching) return;
+        event.preventDefault();
+        const clientX = event.clientX || event.touches[0].clientX;
+        const clientY = event.clientY || event.touches[0].clientY;
+        scratch(clientX, clientY);
+        checkReveal();
+    }
+
+    function stopScratching() {
+        if (!isScratching) return;
+        isScratching = false;
+        checkReveal();
+    }
+
+    /**
+     * 綁定滑鼠和觸控事件
+     */
+    function addEventListeners() {
+        canvas.addEventListener('mousedown', startScratching);
+        document.addEventListener('mousemove', scratching);
+        document.addEventListener('mouseup', stopScratching);
+
+        canvas.addEventListener('touchstart', startScratching, { passive: false });
+        document.addEventListener('touchmove', scratching, { passive: false });
+        document.addEventListener('touchend', stopScratching);
+    }
+
+    /**
+     * 移除滑鼠和觸控事件
+     */
+    function removeEventListeners() {
+        canvas.removeEventListener('mousedown', startScratching);
+        document.removeEventListener('mousemove', scratching);
+        document.removeEventListener('mouseup', stopScratching);
+
+        canvas.removeEventListener('touchstart', startScratching);
+        document.removeEventListener('touchmove', scratching);
+        document.removeEventListener('touchend', stopScratching);
+    }
+
+    /**
+     * 重新開始遊戲 (回到選擇畫面)
+     */
+    function resetGame() {
+        resultMessageElement.style.backgroundColor = '#2e3a4b';
+        removeEventListeners(); 
+        startNewGame();
+    }
+    
+    // 首次載入或視窗大小變化時啟動遊戲
+    window.onload = startNewGame;
+    
+    window.addEventListener('resize', () => {
+        // 如果還沒選擇卡片，只需重啟遊戲
+        if (!currentPrize) {
+            startNewGame();
+        } 
+        // 如果已選擇卡片但未揭示，需要重新初始化 Canvas 尺寸
+        else if (currentPrize && !isRevealed) {
+            // 重新初始化 Canvas 尺寸，但不重設獎勵
+            initializeCanvas(currentPrize.text);
+        }
+        // 如果已揭示，只需重新繪製文字即可
+        else if (currentPrize && isRevealed) {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            drawPrizeText(currentPrize.text);
+        }
+    });
+
+</script>
+
+</body>
+</html>
